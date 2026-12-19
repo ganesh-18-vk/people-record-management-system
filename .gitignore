@@ -1,0 +1,34 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Build and dist folders
+build/
+dist/
+
+# Python cache & compiled files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Local database & private uploaded documents (DO NOT COMMIT)
+instance/
+uploads/
+*.db
+*.sqlite
+*.sqlite3
+
+# Temporary & OS files
+*.tmp
+*.temp
+*.log
+*.bak
+.DS_Store
+Thumbs.db

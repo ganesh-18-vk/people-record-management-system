@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<div class="panel auth-box">
+  <h1>Welcome back</h1>
+  <p class="muted">Sign in to access the shared people database.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="username">Username</label>
+    <input id="username" name="username" required autocomplete="username" autofocus>
+    <label for="password">Password</label>
+    <input id="password" type="password" name="password" required autocomplete="current-password">
+    <div style="margin-top:20px">
+      <button class="btn" style="width:100%" type="submit">Sign in</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

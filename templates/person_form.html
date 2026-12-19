@@ -1,0 +1,549 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if person else 'Add' }} record{% endblock %}
+{% block content %}
+<h1>{{ 'Edit record' if person else 'Add new record' }}</h1>
+<p class="muted">Fields marked * are required. Aadhaar numbers are encrypted before saving.</p>
+<div class="panel">
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid">
+      <div>
+        <label for="name">Full name *</label>
+        <input id="name" name="name" required maxlength="160" value="{{ form_data.name }}">
+      </div>
+      <div>
+        <label for="phone">Phone number *</label>
+        <input id="phone" name="phone" required maxlength="25" inputmode="tel" value="{{ form_data.phone }}">
+      </div>
+      <div class="full">
+        <label for="address">Address</label>
+        <textarea id="address" name="address" rows="2">{{ form_data.address }}</textarea>
+      </div>
+
+      <div class="section-divider">
+        <div class="section-title">Room &amp; Stay Details</div>
+      </div>
+      <div>
+        <label for="room_number">Room number</label>
+        <select id="room_number" name="room_number">
+          <option value="">— Select room (optional) —</option>
+          {% for floor_label, rooms in rooms_by_floor %}
+          <optgroup label="{{ floor_label }}">
+            {% for room in rooms %}
+            <option value="{{ room }}" {% if form_data.room_number == room %}selected{% endif %}>Room {{ room }}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+        <div id="room-warning" class="inline-warn" role="alert" style="display:none"></div>
+      </div>
+      <div>
+        <label for="num_people">Number of people</label>
+        <select id="num_people" name="num_people">
+          {% for n in range(1, max_people + 1) %}
+          <option value="{{ n }}" {% if form_data.num_people == n %}selected{% endif %}>{{ n }} {{ 'person' if n == 1 else 'people' }}</option>
+          {% endfor %}
+        </select>
+        <div class="filehint">Shows matching Aadhaar and supporting document fields below.</div>
+      </div>
+      <div>
+        <label for="check_in">Check-in</label>
+        <div class="dt-wrap">
+          <input id="check_in" type="text" name="check_in" value="{{ form_data.check_in }}" placeholder="dd-mm-yyyy hh:mm AM/PM" autocomplete="off">
+          <button type="button" class="dt-btn" data-picker-for="check_in" aria-label="Open check-in calendar" title="Pick date & time">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </button>
+        </div>
+        <div class="filehint">Type manually or click the calendar icon to select.</div>
+      </div>
+      <div>
+        <label for="check_out">Check-out</label>
+        <div class="dt-wrap">
+          <input id="check_out" type="text" name="check_out" value="{{ form_data.check_out }}" placeholder="dd-mm-yyyy hh:mm AM/PM" autocomplete="off">
+          <button type="button" class="dt-btn" data-picker-for="check_out" aria-label="Open check-out calendar" title="Pick date & time">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          </button>
+        </div>
+        <div class="filehint">Type manually or click the calendar icon. Leave blank if still checked in.</div>
+      </div>
+
+      <div class="section-divider">
+        <div class="section-title">Payment</div>
+      </div>
+      <div class="full">
+        <label>Payment status</label>
+        <div class="pay-options">
+          <label class="pay-option" for="pay_cash">
+            <input id="pay_cash" type="checkbox" name="payment_method" value="cash" {% if form_data.payment_method != 'online' %}checked{% endif %}>
+            <span>Cash</span>
+          </label>
+          <label class="pay-option" for="pay_online">
+            <input id="pay_online" type="checkbox" name="payment_method" value="online" {% if form_data.payment_method == 'online' %}checked{% endif %}>
+            <span>Online Payment</span>
+          </label>
+        </div>
+
+        <div id="payment-screenshot-box" class="pay-upload" {% if form_data.payment_method != 'online' %}style="display:none"{% endif %}>
+          <label for="payment_screenshot" style="margin-top:0">Upload payment proof / screenshot</label>
+          <input id="payment_screenshot" type="file" name="payment_screenshot" multiple accept=".pdf,.jpg,.jpeg,.png">
+          <div class="filehint">PDF, JPG, JPEG or PNG • Saved privately against this record.</div>
+        </div>
+
+        {% if person and person.payment_screenshots %}
+        <div id="existing-screenshot-note" class="filehint" style="margin-top:8px">
+          {% if form_data.payment_method == 'online' %}
+            {{ person.payment_screenshots|length }} payment proof file{{ 's' if person.payment_screenshots|length != 1 else '' }} already saved on this record.
+          {% else %}
+            Previously uploaded payment proof ({{ person.payment_screenshots|length }}) will be kept safely and will not be deleted.
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="section-divider">
+        <div class="section-title">Aadhaar &amp; Supporting Documents</div>
+        <div class="filehint" style="margin-top:2px">PDF, JPG or PNG • Maximum 20 MB per request. Uploads are private and require sign-in to access.</div>
+      </div>
+      <div class="full" id="member-slots">
+        {% for slot in range(1, max_people + 1) %}
+        {% set skey = slot|string %}
+        {% set last4 = existing_aadhaar_last4.get(skey) %}
+        {% set doc_count = existing_doc_counts.get(skey, 0) %}
+        <div class="grid member-slot" data-slot="{{ slot }}" style="padding:12px 14px;border:1px solid #e5e9f0;border-radius:10px;background:#fbfcff;margin-top:10px;{% if slot > form_data.num_people %}display:none{% endif %}">
+          <div class="full slot-heading" style="font-size:13px;font-weight:700;color:#172b4d;{% if form_data.num_people == 1 %}display:none{% endif %}">
+            Person {{ slot }}
+          </div>
+          <div>
+            <label for="aadhaar_{{ slot }}" style="margin-top:4px">
+              <span class="slot-aadhaar-label">Aadhaar number (optional)</span>
+            </label>
+            <input
+              id="aadhaar_{{ slot }}"
+              name="aadhaar_{{ slot }}"
+              inputmode="numeric"
+              maxlength="14"
+              value="{{ form_data.aadhaar_inputs.get(skey, '') }}"
+              placeholder="{{ 'Leave blank to keep existing (ending ' + last4 + ')' if last4 else '12 digits (spaces or hyphens allowed)' }}"
+              {% if slot > form_data.num_people %}disabled{% endif %}
+            >
+            <div class="filehint">Stored encrypted; only last 4 digits appear in the records table.</div>
+          </div>
+          <div>
+            <label for="documents_{{ slot }}" style="margin-top:4px">
+              <span class="slot-doc-label">Supporting document(s)</span>
+            </label>
+            <input
+              id="documents_{{ slot }}"
+              type="file"
+              name="documents_{{ slot }}"
+              multiple
+              accept=".pdf,.png,.jpg,.jpeg"
+              {% if slot > form_data.num_people %}disabled{% endif %}
+            >
+            {% if doc_count %}
+            <div class="filehint">{{ doc_count }} document{{ 's' if doc_count != 1 else '' }} already saved for Person {{ slot }}.</div>
+            {% else %}
+            <div class="filehint">PDF, JPG or PNG.</div>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="full">
+        <label for="notes">Notes</label>
+        <textarea id="notes" name="notes" rows="3">{{ form_data.notes }}</textarea>
+      </div>
+    </div>
+    <div class="actions" style="margin-top:20px">
+      <button class="btn" type="submit">Save record</button>
+      <a class="btn secondary" href="{{ url_for('person_detail', person_id=person.id) if person else url_for('index') }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="room-bookings-data">{{ room_bookings|tojson }}</script>
+<script>
+(function () {
+  var cashBox = document.getElementById('pay_cash');
+  var onlineBox = document.getElementById('pay_online');
+  var uploadBox = document.getElementById('payment-screenshot-box');
+  var uploadInput = document.getElementById('payment_screenshot');
+  var existingNote = document.getElementById('existing-screenshot-note');
+  var existingCount = {{ person.payment_screenshots|length if person else 0 }};
+
+  function syncPaymentUI() {
+    var isOnline = onlineBox.checked;
+    uploadBox.style.display = isOnline ? 'block' : 'none';
+    uploadInput.disabled = !isOnline;
+    if (!isOnline) {
+      uploadInput.value = '';
+    }
+    if (existingNote) {
+      var plural = existingCount === 1 ? '' : 's';
+      existingNote.textContent = isOnline
+        ? existingCount + ' payment proof file' + plural + ' already saved on this record.'
+        : 'Previously uploaded payment proof (' + existingCount + ') will be kept safely and will not be deleted.';
+    }
+  }
+
+  onlineBox.addEventListener('change', function () {
+    if (onlineBox.checked) {
+      cashBox.checked = false;
+    } else if (!cashBox.checked) {
+      cashBox.checked = true;
+    }
+    syncPaymentUI();
+  });
+
+  cashBox.addEventListener('change', function () {
+    if (cashBox.checked) {
+      onlineBox.checked = false;
+    } else if (!onlineBox.checked) {
+      onlineBox.checked = true;
+    }
+    syncPaymentUI();
+  });
+
+  syncPaymentUI();
+
+  var numPeopleSelect = document.getElementById('num_people');
+  var memberSlots = document.querySelectorAll('.member-slot');
+
+  function syncMemberSlots() {
+    var count = parseInt(numPeopleSelect.value, 10) || 1;
+    for (var i = 0; i < memberSlots.length; i++) {
+      var row = memberSlots[i];
+      var slot = parseInt(row.dataset.slot, 10);
+      var visible = slot <= count;
+      row.style.display = visible ? 'grid' : 'none';
+      var inputs = row.querySelectorAll('input');
+      for (var k = 0; k < inputs.length; k++) {
+        inputs[k].disabled = !visible;
+      }
+      var heading = row.querySelector('.slot-heading');
+      if (heading) {
+        heading.style.display = count > 1 ? 'block' : 'none';
+      }
+    }
+  }
+
+  numPeopleSelect.addEventListener('change', syncMemberSlots);
+  syncMemberSlots();
+
+  var roomSelect = document.getElementById('room_number');
+  var checkInInput = document.getElementById('check_in');
+  var checkOutInput = document.getElementById('check_out');
+  var roomWarning = document.getElementById('room-warning');
+  var bookings = [];
+  try {
+    bookings = JSON.parse(document.getElementById('room-bookings-data').textContent || '[]');
+  } catch (e) {
+    bookings = [];
+  }
+
+  function overlaps(aStart, aEnd, bStart, bEnd) {
+    var aBeforeBEnd = !aStart || !bEnd || aStart < bEnd;
+    var bBeforeAEnd = !bStart || !aEnd || bStart < aEnd;
+    return aBeforeBEnd && bBeforeAEnd;
+  }
+
+  function parseDateTimeInput(raw) {
+    if (!raw) return null;
+    var s = raw.trim().replace(/\s+/g, ' ');
+    var m;
+    // YYYY-MM-DD[T ]HH:MM
+    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})$/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    // DD-MM-YYYY or DD/MM/YYYY with optional 24h or 12h AM/PM time
+    m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})(?:\s+(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?$/i);
+    if (m) {
+      var hr = m[4] ? +m[4] : 0;
+      var mn = m[5] ? +m[5] : 0;
+      if (m[6]) {
+        var ampm = m[6].toUpperCase();
+        if (ampm === 'PM' && hr < 12) hr += 12;
+        if (ampm === 'AM' && hr === 12) hr = 0;
+      }
+      return new Date(+m[3], +m[2] - 1, +m[1], hr, mn);
+    }
+    return null;
+  }
+
+  function toIsoMinute(dt) {
+    if (!dt || isNaN(dt.getTime())) return null;
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    return dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()) +
+      'T' + pad(dt.getHours()) + ':' + pad(dt.getMinutes());
+  }
+
+  function formatDisplayDateTime(dt) {
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    var h = dt.getHours();
+    var ampm = h >= 12 ? 'PM' : 'AM';
+    var h12 = h % 12;
+    if (h12 === 0) h12 = 12;
+    return pad(dt.getDate()) + '-' + pad(dt.getMonth() + 1) + '-' + dt.getFullYear() +
+      ' ' + pad(h12) + ':' + pad(dt.getMinutes()) + ' ' + ampm;
+  }
+
+  function updateRoomAvailability() {
+    var selected = roomSelect.value;
+    var ci = toIsoMinute(parseDateTimeInput(checkInInput.value));
+    var co = toIsoMinute(parseDateTimeInput(checkOutInput.value));
+
+    var occupiedRooms = {};
+    var selectedConflict = null;
+    for (var i = 0; i < bookings.length; i++) {
+      var b = bookings[i];
+      if (overlaps(ci, co, b.check_in, b.check_out)) {
+        occupiedRooms[b.room] = b;
+        if (selected && b.room === selected && !selectedConflict) {
+          selectedConflict = b;
+        }
+      }
+    }
+
+    var options = roomSelect.querySelectorAll('option[value]');
+    for (var j = 0; j < options.length; j++) {
+      var opt = options[j];
+      if (!opt.value) continue;
+      opt.textContent = occupiedRooms[opt.value]
+        ? 'Room ' + opt.value + ' (Occupied)'
+        : 'Room ' + opt.value;
+    }
+
+    if (selectedConflict) {
+      roomWarning.textContent =
+        'Room ' + selected + ' is already assigned to ' + selectedConflict.name +
+        ' (' + selectedConflict.window + '). Choose another room or adjust the check-in/check-out dates.';
+      roomWarning.style.display = 'block';
+    } else if (ci && co && co <= ci) {
+      roomWarning.textContent = 'Check-out date and time must be after check-in.';
+      roomWarning.style.display = 'block';
+    } else {
+      roomWarning.style.display = 'none';
+      roomWarning.textContent = '';
+    }
+  }
+
+  roomSelect.addEventListener('change', updateRoomAvailability);
+  checkInInput.addEventListener('change', updateRoomAvailability);
+  checkInInput.addEventListener('input', updateRoomAvailability);
+  checkOutInput.addEventListener('change', updateRoomAvailability);
+  checkOutInput.addEventListener('input', updateRoomAvailability);
+  updateRoomAvailability();
+
+  // Lightweight offline calendar + time picker popover
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var WEEKDAYS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
+  var activePopover = null;
+  var activeInput = null;
+
+  function closePopover() {
+    if (activePopover && activePopover.parentNode) {
+      activePopover.parentNode.removeChild(activePopover);
+    }
+    activePopover = null;
+    activeInput = null;
+  }
+
+  function openPicker(input) {
+    if (activeInput === input) {
+      closePopover();
+      return;
+    }
+    closePopover();
+    activeInput = input;
+
+    var now = new Date();
+    var parsed = parseDateTimeInput(input.value);
+    var viewYear = parsed ? parsed.getFullYear() : now.getFullYear();
+    var viewMonth = parsed ? parsed.getMonth() : now.getMonth();
+    var selDate = parsed ? new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()) : null;
+    var initH = parsed ? parsed.getHours() : now.getHours();
+    var initAmPm = initH >= 12 ? 'PM' : 'AM';
+    var initH12 = initH % 12 || 12;
+    var initMin = parsed ? parsed.getMinutes() : now.getMinutes();
+
+    var pop = document.createElement('div');
+    pop.className = 'dt-popover';
+    pop.setAttribute('role', 'dialog');
+    pop.addEventListener('click', function (e) { e.stopPropagation(); });
+
+    var head = document.createElement('div');
+    head.className = 'dt-head';
+    var prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'dt-nav';
+    prevBtn.textContent = '‹';
+    var titleEl = document.createElement('strong');
+    var nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'dt-nav';
+    nextBtn.textContent = '›';
+    head.appendChild(prevBtn);
+    head.appendChild(titleEl);
+    head.appendChild(nextBtn);
+    pop.appendChild(head);
+
+    var wk = document.createElement('div');
+    wk.className = 'dt-weekdays';
+    WEEKDAYS.forEach(function (d) {
+      var sp = document.createElement('span');
+      sp.textContent = d;
+      wk.appendChild(sp);
+    });
+    pop.appendChild(wk);
+
+    var daysGrid = document.createElement('div');
+    daysGrid.className = 'dt-days';
+    pop.appendChild(daysGrid);
+
+    var timeRow = document.createElement('div');
+    timeRow.className = 'dt-time';
+    var hrSel = document.createElement('select');
+    hrSel.setAttribute('aria-label', 'Hour');
+    for (var h = 1; h <= 12; h++) {
+      var ho = document.createElement('option');
+      ho.value = String(h);
+      ho.textContent = h < 10 ? '0' + h : String(h);
+      if (h === initH12) ho.selected = true;
+      hrSel.appendChild(ho);
+    }
+    var minSel = document.createElement('select');
+    minSel.setAttribute('aria-label', 'Minute');
+    for (var mn = 0; mn < 60; mn++) {
+      var mo = document.createElement('option');
+      mo.value = String(mn);
+      mo.textContent = mn < 10 ? '0' + mn : String(mn);
+      if (mn === initMin) mo.selected = true;
+      minSel.appendChild(mo);
+    }
+    var apSel = document.createElement('select');
+    apSel.setAttribute('aria-label', 'AM or PM');
+    ['AM', 'PM'].forEach(function (ap) {
+      var ao = document.createElement('option');
+      ao.value = ap;
+      ao.textContent = ap;
+      if (ap === initAmPm) ao.selected = true;
+      apSel.appendChild(ao);
+    });
+    var colon = document.createElement('span');
+    colon.textContent = ':';
+    colon.style.fontWeight = '700';
+    timeRow.appendChild(hrSel);
+    timeRow.appendChild(colon);
+    timeRow.appendChild(minSel);
+    timeRow.appendChild(apSel);
+    pop.appendChild(timeRow);
+
+    function applySelection(closeAfter) {
+      if (!selDate) {
+        selDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      }
+      var hr24 = parseInt(hrSel.value, 10) % 12;
+      if (apSel.value === 'PM') hr24 += 12;
+      var combined = new Date(selDate.getFullYear(), selDate.getMonth(), selDate.getDate(), hr24, parseInt(minSel.value, 10));
+      input.value = formatDisplayDateTime(combined);
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      if (closeAfter) closePopover();
+    }
+
+    function renderDays() {
+      titleEl.textContent = MONTHS[viewMonth] + ' ' + viewYear;
+      daysGrid.innerHTML = '';
+      var firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      var numDays = new Date(viewYear, viewMonth + 1, 0).getDate();
+      for (var i = 0; i < firstDay; i++) {
+        var empty = document.createElement('button');
+        empty.type = 'button';
+        empty.className = 'dt-day empty';
+        empty.tabIndex = -1;
+        daysGrid.appendChild(empty);
+      }
+      for (var day = 1; day <= numDays; day++) {
+        (function (dnum) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'dt-day';
+          btn.textContent = String(dnum);
+          if (viewYear === now.getFullYear() && viewMonth === now.getMonth() && dnum === now.getDate()) {
+            btn.classList.add('today');
+          }
+          if (selDate && viewYear === selDate.getFullYear() && viewMonth === selDate.getMonth() && dnum === selDate.getDate()) {
+            btn.classList.add('selected');
+          }
+          btn.addEventListener('click', function () {
+            selDate = new Date(viewYear, viewMonth, dnum);
+            applySelection(false);
+            renderDays();
+          });
+          daysGrid.appendChild(btn);
+        })(day);
+      }
+    }
+
+    prevBtn.addEventListener('click', function () {
+      viewMonth--;
+      if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+      renderDays();
+    });
+    nextBtn.addEventListener('click', function () {
+      viewMonth++;
+      if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+      renderDays();
+    });
+    hrSel.addEventListener('change', function () { if (selDate) applySelection(false); });
+    minSel.addEventListener('change', function () { if (selDate) applySelection(false); });
+    apSel.addEventListener('change', function () { if (selDate) applySelection(false); });
+
+    var actions = document.createElement('div');
+    actions.className = 'dt-actions';
+    var clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'btn secondary small';
+    clearBtn.textContent = 'Clear';
+    clearBtn.addEventListener('click', function () {
+      input.value = '';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      closePopover();
+    });
+    var setBtn = document.createElement('button');
+    setBtn.type = 'button';
+    setBtn.className = 'btn small';
+    setBtn.textContent = 'Set';
+    setBtn.addEventListener('click', function () {
+      applySelection(true);
+    });
+    actions.appendChild(clearBtn);
+    actions.appendChild(setBtn);
+    pop.appendChild(actions);
+
+    renderDays();
+    input.parentNode.appendChild(pop);
+    activePopover = pop;
+  }
+
+  var pickerBtns = document.querySelectorAll('[data-picker-for]');
+  for (var p = 0; p < pickerBtns.length; p++) {
+    pickerBtns[p].addEventListener('click', function (e) {
+      e.stopPropagation();
+      var target = document.getElementById(this.dataset.pickerFor);
+      if (target) openPicker(target);
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    if (activePopover && !activePopover.contains(e.target) && e.target !== activeInput) {
+      closePopover();
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closePopover();
+  });
+})();
+</script>
+{% endblock %}

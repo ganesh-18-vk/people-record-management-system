@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>User accounts</h1>
+<p class="muted">Create individual logins for staff and manage account access.</p>
+
+<div class="grid" style="margin-top:18px;align-items:start">
+  <div class="panel">
+    <h2>Add new user</h2>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="username">Username *</label>
+      <input id="username" name="username" required maxlength="80" autocomplete="off">
+      <label for="password">Password (minimum {{ min_password_length }} characters) *</label>
+      <input id="password" type="password" name="password" required minlength="{{ min_password_length }}" autocomplete="new-password">
+      <label class="inline-check">
+        <input type="checkbox" name="is_admin" value="1">
+        Make this user an administrator
+      </label>
+      <div style="margin-top:16px">
+        <button class="btn" type="submit">Create user</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="panel" style="padding:0;overflow:hidden">
+    <div style="padding:18px 18px 10px">
+      <h2 style="margin:0">Existing accounts ({{ users|length }})</h2>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td><strong>{{ u.username }}</strong>{% if u.id == current_user.id %} <span class="muted">(you)</span>{% endif %}</td>
+          <td>{% if u.is_admin %}<span class="pill">Admin</span>{% else %}<span class="pill off">Staff</span>{% endif %}</td>
+          <td>{% if u.active %}<span class="pill ok">Active</span>{% else %}<span class="pill off">Inactive</span>{% endif %}</td>
+          <td>
+            <div class="actions">
+              {% if u.id != current_user.id %}
+              <form method="post" action="{{ url_for('toggle_user', user_id=u.id) }}" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn secondary small" type="submit">{{ 'Deactivate' if u.active else 'Activate' }}</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{{ url_for('delete_user', user_id=u.id) }}" onsubmit="return confirm('{{ 'Delete YOUR OWN account (' + u.username + ')? You will be signed out immediately.' if u.id == current_user.id else 'Permanently delete user account ' + u.username + '?' }}')" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn danger small" type="submit">{{ 'Delete my account' if u.id == current_user.id else 'Delete' }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

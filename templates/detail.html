@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}{{ person.name }}{% endblock %}
+{% block content %}
+<div class="actions" style="justify-content:space-between">
+  <div>
+    <h1>{{ person.name }}</h1>
+    <div class="muted">Record #{{ "%05d"|format(person.id) }}</div>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('edit_person', person_id=person.id) }}">Edit record</a>
+    <a class="btn secondary" href="{{ url_for('index') }}">Back to table</a>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:18px">
+  <div class="grid">
+    <div>
+      <div class="muted">Phone</div>
+      <strong>{{ person.phone }}</strong>
+    </div>
+    <div>
+      <div class="muted">Room number</div>
+      <strong>{% if person.room_number %}Room {{ person.room_number }}{% else %}—{% endif %}</strong>
+    </div>
+    <div>
+      <div class="muted">Number of people</div>
+      <strong>{{ person.num_people or 1 }} {{ 'person' if (person.num_people or 1) == 1 else 'people' }}</strong>
+    </div>
+    <div>
+      <div class="muted">Payment status</div>
+      {% if person.payment_method == 'online' %}
+        <span class="pill ok">Online Payment</span>
+      {% else %}
+        <span class="pill">Cash</span>
+      {% endif %}
+    </div>
+    <div>
+      <div class="muted">Created</div>
+      <strong>{{ person.created_at.strftime('%d %b %Y, %I:%M %p') }}</strong>
+    </div>
+    <div>
+      <div class="muted">Check-in</div>
+      <strong>{{ person.check_in.strftime('%d %b %Y, %I:%M %p') if person.check_in else '—' }}</strong>
+    </div>
+    <div>
+      <div class="muted">Check-out</div>
+      <strong>{{ person.check_out.strftime('%d %b %Y, %I:%M %p') if person.check_out else '—' }}</strong>
+    </div>
+    <div class="full">
+      <div class="muted">Aadhaar{% if member_entries|length > 1 %} numbers ({{ member_entries|length }}){% endif %}</div>
+      {% if member_entries %}
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+          {% for m in member_entries %}
+          <div class="actions">
+            {% if (person.num_people or 1) > 1 or member_entries|length > 1 %}
+              <span class="pill off">Person {{ m.slot }}</span>
+            {% endif %}
+            <strong class="mono aadhaar-value" data-masked="XXXX-XXXX-{{ m.last4 }}" data-full="{{ m.full }}">XXXX-XXXX-{{ m.last4 }}</strong>
+            <button type="button" class="btn secondary small toggle-aadhaar" aria-pressed="false">Show</button>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <strong>Not provided</strong>
+      {% endif %}
+    </div>
+    {% if person.date_of_birth %}
+    <div>
+      <div class="muted">Date of birth</div>
+      <strong>{{ person.date_of_birth.strftime('%d %b %Y') }}</strong>
+    </div>
+    {% endif %}
+    <div class="full">
+      <div class="muted">Address</div>
+      <strong>{{ person.address or '—' }}</strong>
+    </div>
+    <div class="full">
+      <div class="muted">Notes</div>
+      <div style="white-space:pre-line">{{ person.notes or '—' }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:18px">
+  <h2>Payment Proof / Screenshot{{ 's' if person.payment_screenshots|length != 1 else '' }} ({{ person.payment_screenshots|length }})</h2>
+  {% if person.payment_method != 'online' and person.payment_screenshots %}
+    <div class="inline-warn" style="margin-top:0;margin-bottom:10px">
+      Payment status is currently <strong>Cash</strong>. The previously uploaded online payment proof{{ ' files are' if person.payment_screenshots|length != 1 else ' file is' }} safely retained below.
+    </div>
+  {% endif %}
+  {% if person.payment_screenshots %}
+    <ul class="doc-list">
+      {% for s in person.payment_screenshots %}
+      <li class="doc-item">
+        <div>
+          <strong>{{ s.original_name }}</strong>
+          <div class="muted" style="font-size:12px">Uploaded {{ s.uploaded_at.strftime('%d %b %Y, %I:%M %p') }}</div>
+        </div>
+        <div class="actions">
+          <a class="btn secondary small" href="{{ url_for('download_document', document_id=s.id, inline=1) }}" target="_blank" rel="noopener">Preview</a>
+          <a class="btn secondary small" href="{{ url_for('download_document', document_id=s.id) }}">Download</a>
+          <form method="post" action="{{ url_for('delete_document', document_id=s.id) }}" onsubmit="return confirm('Delete this payment proof file permanently?')" style="margin:0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn danger small" type="submit">Delete</button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted" style="margin:0">{% if person.payment_method == 'online' %}No payment proof uploaded yet.{% else %}Cash payment selected — no upload required.{% endif %}</p>
+  {% endif %}
+</div>
+
+<div class="panel" style="margin-top:18px">
+  <h2>Documents ({{ person.general_documents|length }})</h2>
+  {% if person.general_documents %}
+    <ul class="doc-list">
+      {% for d in person.general_documents %}
+      <li class="doc-item">
+        <div>
+          <div class="actions" style="gap:6px">
+            {% if d.member_slot and ((person.num_people or 1) > 1 or d.member_slot > 1) %}
+              <span class="pill off">Person {{ d.member_slot }}</span>
+            {% endif %}
+            <strong>{{ d.original_name }}</strong>
+          </div>
+          <div class="muted" style="font-size:12px">Uploaded {{ d.uploaded_at.strftime('%d %b %Y, %I:%M %p') }}</div>
+        </div>
+        <div class="actions">
+          <a class="btn secondary small" href="{{ url_for('download_document', document_id=d.id, inline=1) }}" target="_blank" rel="noopener">Preview</a>
+          <a class="btn secondary small" href="{{ url_for('download_document', document_id=d.id) }}">Download</a>
+          <form method="post" action="{{ url_for('delete_document', document_id=d.id) }}" onsubmit="return confirm('Delete this document permanently?')" style="margin:0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn danger small" type="submit">Delete</button>
+          </form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted" style="margin:0">No documents uploaded. <a href="{{ url_for('edit_person', person_id=person.id) }}">Edit this record</a> to upload files.</p>
+  {% endif %}
+</div>
+
+<div class="panel" style="margin-top:18px">
+  <h2>Delete record</h2>
+  <p class="muted">This permanently deletes this record and all of its uploaded files.</p>
+  <form method="post" action="{{ url_for('delete_person', person_id=person.id) }}" onsubmit="return confirm('Permanently delete this record and its documents?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn danger" type="submit">Delete record</button>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var buttons = document.querySelectorAll('.toggle-aadhaar');
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].addEventListener('click', function () {
+      var container = this.parentElement;
+      var val = container ? container.querySelector('.aadhaar-value') : null;
+      if (!val) return;
+      var shown = this.getAttribute('aria-pressed') === 'true';
+      val.textContent = shown ? val.dataset.masked : val.dataset.full;
+      this.textContent = shown ? 'Show' : 'Hide';
+      this.setAttribute('aria-pressed', String(!shown));
+    });
+  }
+})();
+</script>
+{% endblock %}

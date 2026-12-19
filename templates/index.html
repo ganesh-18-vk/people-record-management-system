@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>People Database</h1>
+<div class="muted">Manage records and their supporting documents in one place.</div>
+
+<div class="cards">
+  <div class="card"><div class="muted">Total records</div><div class="metric">{{ total }}</div></div>
+  <div class="card"><div class="muted">Uploaded documents</div><div class="metric">{{ docs }}</div></div>
+  <div class="card"><div class="muted">Current view</div><div class="metric">{{ people|length }}</div></div>
+</div>
+
+<div class="toolbar">
+  <form class="search" method="get" action="{{ url_for('index') }}">
+    <input name="q" value="{{ q }}" placeholder="Search name, phone, room or Aadhaar last 4 digits..." aria-label="Search records">
+    <button class="btn secondary" type="submit">Search</button>
+    {% if q %}
+    <a class="btn secondary" href="{{ url_for('index') }}">Clear</a>
+    {% endif %}
+  </form>
+  <a class="btn" href="{{ url_for('new_person') }}">＋ Add new record</a>
+  <a class="btn secondary" href="{{ url_for('export_csv') }}">Export CSV / Excel</a>
+</div>
+
+<div class="tablewrap">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Phone</th>
+        <th>Room</th>
+        <th>Payment</th>
+        <th>Aadhaar</th>
+        <th>Documents</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for p in people %}
+      <tr>
+        <td class="mono">{{ "%05d"|format(p.id) }}</td>
+        <td><strong>{{ p.name }}</strong></td>
+        <td>{{ p.phone }}</td>
+        <td class="mono">
+          {% if p.room_number %}Room {{ p.room_number }}{% else %}—{% endif %}
+          {% if (p.num_people or 1) > 1 %}
+            <div class="muted" style="font-family:Inter,Segoe UI,Arial,sans-serif;font-size:12px">{{ p.num_people }} people</div>
+          {% endif %}
+        </td>
+        <td>
+          {% if p.payment_method == 'online' %}
+            <span class="pill ok">Online Payment</span>
+          {% else %}
+            <span class="pill">Cash</span>
+          {% endif %}
+        </td>
+        <td class="mono">
+          {% if p.aadhaar_last4 %}
+            XXXX-XXXX-{{ p.aadhaar_last4 }}
+            {% set extra = (p.members|selectattr('aadhaar_last4')|list|length) - 1 %}
+            {% if extra > 0 %}<span class="muted" style="font-size:12px">(+{{ extra }})</span>{% endif %}
+          {% elif p.members %}
+            {% set first_m = p.members|selectattr('aadhaar_last4')|list %}
+            {% if first_m %}XXXX-XXXX-{{ first_m[0].aadhaar_last4 }}{% else %}—{% endif %}
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ p.general_documents|length }}</td>
+        <td>
+          <div class="actions">
+            <a class="btn secondary small" href="{{ url_for('person_detail', person_id=p.id) }}">View</a>
+            <a class="btn secondary small" href="{{ url_for('edit_person', person_id=p.id) }}">Edit</a>
+          </div>
+        </td>
+      </tr>
+    {% else %}
+      <tr>
+        <td colspan="8" class="muted" style="text-align:center;padding:38px">
+          {% if q %}
+            No records match “{{ q }}”. <a href="{{ url_for('index') }}">Clear search</a>.
+          {% else %}
+            No records yet. Select “Add new record” to get started.
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted" style="font-size:12px">Showing up to 500 matching records. Use search to narrow the list.</p>
+{% endblock %}
