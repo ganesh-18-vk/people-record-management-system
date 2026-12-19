@@ -5,6 +5,7 @@
 
 # Dependencies
 node_modules/
+.netlify/
 .venv/
 venv/
 

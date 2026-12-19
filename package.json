@@ -1,0 +1,12 @@
+{
+  "name": "people-record-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "People Record Management System built for Netlify (Functions + Netlify Database + Netlify Blobs)",
+  "dependencies": {
+    "@netlify/blobs": "^11.0.0",
+    "@netlify/database": "^2.0.0",
+    "@netlify/functions": "^6.0.0"
+  }
+}
